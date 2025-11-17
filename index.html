@@ -1,0 +1,1207 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Daily Bulletin Dashboard</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+<style>
+  :root{
+    --blue:#007bff; --dark:#004c99; --header:#0056b3;
+    --accent:#6f42c1; /* for centered buttons */
+    --accent-dark:#5930a8;
+    --sidebar-bottom-color: #343a40; /* Darker gray for bottom buttons */
+    --sidebar-bottom-dark: #212529;
+    --edit-btn-color: #999999; /* Grey for Edit button */
+    --table-container-border: 1px solid #dee2e6;
+    /* Custom colors for table rows */
+    --row-bg-light: #f0f8ff; /* Alice Blue / Light Pale Blue */
+    --row-bg-accent: #ffcccc; /* Light Pink/Red Accent - For nested table header */
+    --table-border-color: #a0a0a0; /* Darker border color for visible lines */
+  }
+  
+  /* --- START: Background Image (NO OPACITY) --- */
+  body{
+    font-family:Arial, Helvetica, sans-serif; 
+    margin:0; 
+    color:#222;
+    /* Background Image added */
+    background-size: cover; 
+    background-repeat: no-repeat;
+    background-attachment: fixed; 
+    min-height: 100vh; /* Ensures image covers the whole viewport */
+  }
+
+  /* Header is a SOLID color (No opacity/transparency) */
+  header{
+    display:flex;align-items:center;justify-content:space-between;padding:12px 20px;
+    background: var(--header); 
+    color:#fff
+  }
+  header img{height:56px}
+
+  /* FIX: Increased padding and gap to reveal the background image */
+  .wrap{display:flex;gap:60px;padding:60px}
+  
+  /* Sidebar is a SOLID color (No opacity/transparency) */
+  .sidebar{
+    width:250px;display:flex;flex-direction:column;align-items:stretch;
+    background: #fff; /* Solid white background */
+    padding: 10px;
+    border-radius: 10px;
+    box-shadow:0 8px 24px rgba(3,10,25,0.06);
+  }
+
+  /* Content is a SOLID color (No opacity/transparency) */
+  .content{
+    flex:1;
+    background: #fff; /* Solid white background */
+    padding:18px;border-radius:10px;box-shadow:0 8px 24px rgba(3,10,25,0.06)
+  }
+  /* --- END: Background Image (NO OPACITY) --- */
+
+  .weekday-area{display:flex;flex-direction:column;gap:8px}
+  .date-button{
+    display:block;padding:10px 12px;border:0;border-radius:6px;background:var(--blue);color:#fff;text-align:left;font-weight:700;cursor:pointer;
+  }
+  .sidebar-link{ 
+    display:block;padding:10px 12px;border:0;border-radius:6px;background:var(--sidebar-bottom-color);color:#fff;text-align:left;font-weight:700;cursor:pointer;
+  }
+  .date-button:hover{background:var(--dark)}
+  .sidebar-link:hover{background:var(--sidebar-bottom-dark)}
+
+  /* Specific styles for Time Table and School day structure (GREEN) */
+  #timeTableLink, #schoolDayStructure {
+    background: #28a745 !important;
+  }
+  #timeTableLink:hover, #schoolDayStructure:hover {
+    background: #1e7e34 !important;
+  }
+
+  /* Active state for all clickable items */
+  .date-button.active {background:var(--dark); box-shadow:0 2px 6px rgba(0,0,0,0.12)}
+  
+  /* Style for Duty Rota, Rerooming, Cover buttons */
+  .center-btn {
+    padding: 10px 15px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--accent); /* Purple color */
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .center-btn:hover {
+    background: var(--accent-dark);
+  }
+  .center-btn.active {
+    background: var(--accent-dark) !important; 
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+  }
+  
+  .sidebar-bottom{
+    margin-top:8px; 
+    padding-top:12px;
+    border-top:1px solid rgba(0,0,0,0.06);
+    display:flex;
+    flex-direction:column;
+    gap:8px
+  }
+  .sidebar-link-hidden { display: none; }
+
+  /* CONTAINER FOR THE 3 CENTERED BUTTONS */
+  .top-center-controls {
+    display: flex;
+    justify-content: center; /* Center the buttons */
+    gap: 12px;
+    margin-bottom: 20px; 
+    padding-top: 5px; 
+  }
+
+  /* Container for the table and its top-right controls */
+  #tableWrap{
+      position: relative; 
+      padding-top: 5px; 
+      border: var(--table-container-border); 
+      border-radius: 6px;
+      overflow-x: auto; 
+  }
+  
+  /* NEW POSITIONING FOR UPLOAD/LINKS (OUTSIDE tableWrap) */
+  .table-top-right {
+    position: relative; /* Now static/relative in the flow */
+    display: flex; /* Use flex to align content to the right */
+    justify-content: flex-end; 
+    right: auto; /* Remove absolute positioning properties */
+    top: auto;
+    z-index: 10;
+    margin-bottom: 15px; /* Add space below it */
+    width: 100%;
+  }
+
+  /* Main table default style */
+  table{width:100%;border-collapse:collapse} 
+  /* Use darker border color for row lines */
+  th,td{padding:10px;border:1px solid var(--table-border-color);vertical-align:top}
+  th{background:var(--dark);color:#fff;text-align:left} 
+  .controls{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}
+  .btn{padding:8px 12px;border-radius:6px;border:0;cursor:pointer;color:#fff}
+  
+  /* UPDATED EDIT BUTTON STYLE (Smaller and Grey) */
+  .btn-edit{
+    background:var(--edit-btn-color);
+    padding:6px 10px; 
+    font-size:12px; 
+  }
+
+  .btn-save{background:#17a2b8;display:none}
+  .btn-grey{background:#6c757d;display:none}
+  .btn-yellow{background:#ffc107;display:none;color:#000}
+
+  /* Dropdown General Styles (for links inside cells) */
+  .dropdown{position:relative;display:inline-block}
+  .dropdown > span{display:inline-block;background:var(--blue);color:#fff;padding:8px 12px;border-radius:6px;cursor:pointer}
+  .dropdown-content{
+    display:none;
+    position:absolute;
+    left:0;
+    top:calc(100% + 6px);
+    background:#fff;
+    box-shadow:0 8px 20px rgba(0,0,0,0.12);
+    min-width:220px;
+    border-radius:6px;
+    z-index:40;
+    overflow:hidden;
+    pointer-events:auto;
+  }
+  .dropdown-content a{display:block;padding:8px 10px;color:#111;text-decoration:none}
+  .dropdown-content a:hover{background:#f1f1f1}
+  .dropdown:hover .dropdown-content{display:block}
+  .dropdown:hover > span{background:var(--dark)}
+  
+  /* Upload Dropdown Specific Styles */
+  .upload-dropdown {
+      position: relative;
+      display: inline-block;
+  }
+  .upload-btn {
+      /* FIX: Use Flexbox for perfect vertical and horizontal centering */
+      display: flex; 
+      align-items: center; 
+      justify-content: center;
+      gap: 4px; /* Added gap for better look */
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+  }
+  .upload-menu {
+      display: none;
+      position: absolute;
+      right: 0; /* Align to the right */
+      top: calc(100% + 6px);
+      background: #fff;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+      min-width: 150px;
+      border-radius: 6px;
+      z-index: 50;
+      overflow: hidden;
+  }
+  /* Apply link styling to Upload menu links */
+  .upload-menu a{
+    display:block;
+    padding:8px 10px;
+    color:#111;
+    text-decoration:none;
+  }
+  .upload-menu a:hover{
+    background:#f1f1f1;
+  }
+  .upload-dropdown:hover .upload-menu {
+      display: block;
+  }
+
+  /* Specific styling for the table dropdown to make it blend with the cell */
+  .table-dropdown > span {
+      background: transparent !important;
+      color: var(--dark) !important;
+      padding: 0;
+      border-radius: 0;
+      font-weight: 700;
+  }
+  .table-dropdown:hover > span {
+      color: var(--blue) !important;
+  }
+  
+.paste-area table,
+.paste-area table * {
+    margin: 0 !important;
+    padding: 0 !important;
+    border-spacing: 0 !important;
+    border-collapse: collapse !important;
+    line-height: 1 !important;
+}
+
+  .paste-area{
+    margin-top:16px;
+    border:1px dashed var(--blue);
+    padding:10px;
+    border-radius:6px;
+    /* Removed min-height:80px to allow unlimited vertical growth */
+    display:none;
+    background:#fafcff;
+    overflow:auto;
+  }
+
+  /* --- RESIZE FIX: Images and Tables in Reroom/Cover areas --- */
+  .paste-area :is(img, table) { 
+      display: inline-block !important; 
+      resize: both !important; 
+      overflow: auto !important; 
+      max-width: none !important; 
+      min-width: 50px;
+      min-height: 50px;
+      border: 3px solid var(--accent) !important; 
+      box-sizing: border-box !important;
+      margin:0 !important;
+      padding:0 !important;
+  }
+  .paste-area table td, 
+  .paste-area table th {
+      resize: none !important;
+      border: 1px solid #ddd !important;
+      padding: 0; /* FIX: Removed extra space/padding from pasted table cells */
+  }
+  
+  /* --- MAIN TABLE RESIZING FIX --- */
+  #info-table[contenteditable=true] { 
+      display: table !important; 
+      resize: both !important; 
+      overflow: auto !important; 
+      padding-bottom: 8px !important; 
+      padding-right: 8px !important;  
+      width: auto !important; 
+      max-width: none !important; 
+      min-width: 300px; 
+      min-height: 50px;
+      border: 3px solid var(--accent) !important; 
+      margin: 5px auto; 
+      box-sizing: border-box !important;
+  }
+  .paste-area table tr {
+    height: auto !important;
+}
+
+  /* --- END RESIZE FIX --- */
+
+  input[type=color]{display:none}
+  .small{display:block;margin-top:8px;color:#666;font-size:13px}
+  .today-badge{font-size:12px;background:#ffd54f;color:#000;padding:2px 6px;border-radius:6px;margin-left:8px}
+
+  /* Media Query for Mobile (Sidebar moves below header) */
+  @media (max-width: 768px) {
+    .wrap {
+      flex-direction: column; /* Stack sidebar and content */
+      padding: 10px;
+      gap: 10px;
+    }
+    .sidebar {
+      width: 100%; /* Sidebar takes full width */
+      order: 2; /* Move sidebar below content area */
+    }
+    .content {
+      order: 1; /* Keep content first */
+      padding: 10px;
+    }
+    .top-center-controls {
+        flex-direction: column; /* Stack buttons vertically */
+    }
+    .center-btn {
+        width: 100%;
+        text-align: center;
+    }
+  }
+
+</style>
+</head>
+<body style="background-image: url('Facade%202.png')">
+<header>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div style="width:64px;height:64px;border-radius:50%;background:#fff url('profile.png') center/cover no-repeat"></div>
+    <div>
+      <div style="font-size:18px;font-weight:700">Secondary Cover Arrangement & Notices</div>
+      <div style="font-size:12px;opacity:.92">Daily bulletin dashboard</div>
+    </div>
+  </div>
+  <img src="Header.png" alt="School Logo">
+</header>
+
+<div class="wrap">
+  <aside class="sidebar" aria-label="sidebar">
+    <div class="weekday-area" id="weekdayArea"></div>
+
+    <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+      <button class="date-button" id="nextWeekBtn" title="Show next week's dates">Next Week</button>
+      <a class="date-button" id="timeTableLink" href="https://gemsedu.sharepoint.com/:f:/r/sites/SecondaryTimetable/Shared%20Documents/General/01.%20Duties%20and%20Timetables?csf=1&web=1&e=T7hQkC" target="_blank" style="text-decoration:none;display:block;text-align:center">Time Table</a>
+      <a class="date-button" id="schoolDayStructure" href="https://gemsedu-my.sharepoint.com/:b:/p/jazeela_y_wsd/EUkRiJyeNO9IvpbTdLA5CvkBDMyIcEtwEbVej4rLqQD28w?email=rahul.r2_wsd%40gemsedu.com&e=xfxyGC" target="_blank" style="text-decoration:none;display:block;text-align:center">School day structure</a>
+    </div>
+
+    <div id="nextMondayPlaceholder" style="margin-top:8px"></div>
+    <div class="sidebar-bottom"></div>
+  </aside>
+
+  <main class="content">
+    
+    <div class="top-center-controls">
+      <div class="dropdown" id="dutyRotaDropdown">
+        <button class="center-btn" id="dutyRotaBtn">Duty Rota ▼</button>
+        <div class="dropdown-content duty-rota-menu" id="dutyRotaMenu">
+          </div>
+      </div>
+      <button class="center-btn" id="reroomBtn">Rerooming</button>
+      <button class="center-btn" id="coverBtn">Cover</button>
+    </div>
+
+    <div class="table-top-right">
+      <div class="upload-dropdown" title="Quick access to Team links">
+        <div class="upload-btn">Upload ▼</div>
+        <div class="upload-menu" role="menu" id="uploadMenu">
+          </div>
+      </div>
+      <input type="file" id="fileInput" accept="image/*,.html" style="display:none" />
+    </div>
+
+    <div id="tableWrap">
+      </div>
+
+    <div class="controls" style="margin-top:14px">
+      <button class="btn btn-edit" id="editBtn">Edit</button> 
+      <button class="btn btn-save" id="saveBtn">Save & Exit</button>
+      <button class="btn btn-grey" id="addRowBtn">Add Row</button>
+      <button class="btn btn-grey" id="addColBtn">Add Column</button>
+      <button class="btn btn-yellow" id="deleteRowBtn">Delete Row</button>
+      <button class="btn btn-yellow" id="deleteCellBtn">Delete Cell</button> 
+      <button class="btn btn-yellow" id="deleteColBtn">Delete Column</button>
+      <button class="btn btn-yellow" id="resetBtn" style="display:none">Reset Template</button>
+      <button class="btn btn-yellow" id="colorBtn">Pick Color</button>
+      <input type="color" id="colorPicker">
+    </div>
+
+    <div id="reroomPaste" class="paste-area" aria-hidden="true"></div>
+    <div id="coverPaste" class="paste-area" aria-hidden="true"></div>
+    <div class="small">Tip: Click a table cell to select it (Edit mode), then choose color. Add/Delete Row/Column while editing. **To resize a pasted image/table, or the main table itself, click it once (purple border appears), and drag the handle at the absolute bottom-right corner.**</div>
+  </main>
+</div>
+
+<script>
+const PASSWORD = "Gems2025";
+const weekdays = ["Monday","Tuesday","Wednesday","Thursday","Friday"];
+const weekdayArea = document.getElementById('weekdayArea');
+const tableWrap = document.getElementById('tableWrap');
+const nextWeekBtn = document.getElementById('nextWeekBtn');
+const reroomPaste = document.getElementById('reroomPaste');
+const coverPaste = document.getElementById('coverPaste');
+const reroomBtn = document.getElementById('reroomBtn');
+const coverBtn = document.getElementById('coverBtn');
+
+let editing = false;
+let activeCell = null;
+let currentDay = null; // This will now hold the unique date key (YYYY-MM-DD)
+let dayContent = {}; 
+let currentOffset = 0; 
+
+// --- START: FIREBASE CONFIGURATION (REPLACED OLD API) ---
+// *** IMPORTANT: REPLACE THESE PLACEHOLDERS WITH YOUR ACTUAL FIREBASE CONFIG ***
+const firebaseConfig = {
+    apiKey: "AIzaSyCgPek4D5r2mI6el4Anruq2mc_6rRvoDSQ",
+    authDomain: "wsd-daily-notice.firebaseapp.com",
+    databaseURL: "https://wsd-daily-notice-default-rtdb.asia-southeast1.firebasedatabase.app", // <-- Use this format
+    projectId: "wsd-daily-notice",
+    storageBucket: "wsd-daily-notice.firebasestorage.app",
+    messagingSenderId: "1085013760047",
+    appId: "1:1085013760047:web:1ffda2748b79199b048eda",
+    measurementId: "G-4PG5E50XJ3"
+};
+
+// Initialize Firebase
+if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+}
+const database = firebase.database();
+
+/**
+ * Loads data from Firebase Realtime Database.
+ */
+function loadData() {
+    console.log("Attempting to load shared data from Firebase Realtime Database.");
+    
+    // Read the data once from the root of the database
+    database.ref('/').once('value', (snapshot) => {
+        if (snapshot.exists()) {
+            dayContent = snapshot.val(); 
+            console.log("Shared data loaded successfully from Firebase.");
+        } else {
+            dayContent = {}; // No data found, start fresh
+            console.log("No data found in Firebase. Using empty data set.");
+        }
+        
+        // After loading, ensure the correct day is shown based on currentOffset
+        const initialDayDate = getDateOfWeek('Monday', new Date(), currentOffset);
+        const initialDayKey = formatDateKey(initialDayDate);
+        
+        // FIX: Ensure dayName and dateFormatted are passed for initial load (Monday)
+        const initialDayName = 'Monday';
+        const initialDateFormatted = formatDateWithSuffix(initialDayDate);
+        
+        showDay(initialDayKey, initialDayName, initialDateFormatted); // Show the correct day after data is fetched
+    })
+    .catch(error => {
+        console.error("Failed to load shared data from Firebase.", error);
+        // On load failure, keep dayContent as an empty object so the app can still run
+        const initialDayDate = getDateOfWeek('Monday', new Date(), currentOffset);
+        const initialDayKey = formatDateKey(initialDayDate);
+        
+        const initialDayName = 'Monday';
+        const initialDateFormatted = formatDateWithSuffix(initialDayDate);
+
+        showDay(initialDayKey, initialDayName, initialDateFormatted);
+    });
+}
+
+/**
+ * Saves data to Firebase Realtime Database (overwrites all data).
+ */
+function saveData() {
+    console.log("Attempting to save shared data to Firebase Realtime Database.");
+
+    // Write the entire dayContent object to the root of the database
+    database.ref('/').set(dayContent)
+    .then(() => {
+        console.log("Shared data saved successfully to Firebase.");
+        alert('Saved. Editing disabled. Changes are now visible to other users.');
+    })
+    .catch(error => {
+        console.error("Failed to save shared data to Firebase. Save failed!", error);
+        // Changed alert to reflect Firebase error handling
+        alert('Save failed! Check console for network errors. (Firebase is more resilient to large size, but check your security rules!)');
+    });
+}
+// --- END: FIREBASE CONFIGURATION ---
+
+
+// --- START: Date and Week Logic (Refactored for Unique Keys) ---
+/**
+ * Generates a unique date string key (YYYY-MM-DD) for data storage.
+ */
+function formatDateKey(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateWithSuffix(dateObj){
+  const d = dateObj.getDate();
+  const month = dateObj.toLocaleString('en-GB',{month:'short'});
+  const year = dateObj.getFullYear();
+  let suffix = "th";
+  if(d%10===1 && d!==11) suffix="st";
+  else if(d%10===2 && d!==12) suffix="nd";
+  else if(d%10===3 && d!==13) suffix="rd";
+  return `${d}<sup>${suffix}</sup> ${month} - ${year}`;
+}
+function getWeekMonday(baseDate, offsetWeeks=0){
+  const dt = new Date(baseDate);
+  const day = dt.getDay();
+  const diff = (day === 0) ? -6 : 1 - day;
+  dt.setDate(dt.getDate() + diff + (offsetWeeks * 7));
+  dt.setHours(0,0,0,0);
+  return dt;
+}
+function getDateOfWeek(dayName, baseDate, offsetWeeks=0){
+  const monday = getWeekMonday(baseDate, offsetWeeks);
+  const idx = weekdays.indexOf(dayName);
+  const d = new Date(monday);
+  d.setDate(monday.getDate() + idx);
+  d.setHours(0,0,0,0);
+  return d;
+}
+// --- END: Date and Week Logic (Refactored for Unique Keys) ---
+
+
+// --- START: Link/Menu Population ---
+const teamLinks = [
+    { text: "Year 7", url: "https://teams.microsoft.com/l/channel/19%3Aede623a36b8e4d2f8e2f080d88cf59b8%40thread.tacv2/01.%20Year%207%20Notices?groupId=7b805910-958d-48e3-bc03-2102704bd03c&tenantId=d2b3a7dc-d57e-417f-90ad-149b872e9aa1" },
+    { text: "Year 8", url: "https://teams.microsoft.com/l/channel/19%3Ac9ef72e7a83945048e7825d63572abff%40thread.tacv2/02.%20Year%208%20Notices?groupId=7b805910-958d-48e3-bc03-2102704bd03c&tenantId=d2b3a7dc-d57e-417f-90ad-149b872e9aa1" },
+    { text: "Year 9", url: "https://teams.microsoft.com/l/channel/19%3Aff16ab768ff540c987a54cc3e9bd6134%40thread.tacv2/03.%20Year%209%20Notices?groupId=7b805910-958d-40c9-87a5-4cc3e9bd6134%40thread.tacv2&tenantId=d2b3a7dc-d57e-417f-90ad-149b872e9aa1" },
+    { text: "Year 10", url: "https://teams.microsoft.com/l/channel/19%3Abac6d5f48d0e46768104bd6dfa452f8b%40thread.tacv2/04.%20Year%2010%20Notices?groupId=7b805910-958d-4676-8104-bd6dfa452f8b%40thread.tacv2&tenantId=d2b3a7dc-d57e-417f-90ad-149b872e9aa1" },
+    { text: "Year 11", url: "https://teams.microsoft.com/l/channel/19%3Abb12646432d94e699e79368a31817564%40thread.tacv2/05.%20Year%2011%20Notices?groupId=7b805910-958d-46e9-9e79-368a31817564%40thread.tacv2&tenantId=d2b3a7dc-d57e-417f-90ad-149b872e9aa1" },
+    { text: "Year 12", url: "https://teams.microsoft.com/l/channel/19%3A7f0d47d891a04bbf9702c9b793c1438a%40thread.tacv2/06.%20Year%2012%20Notices?groupId=7b805910-958d-417f-90ad-149b872e9aa1&tenantId=d2b3a7dc-d57e-417f-90ad-149b872e9aa1" },
+    { text: "Year 13", url: "https://teams.microsoft.com/l/channel/19%3A63bbb7782bbf4505adda41f7f3b17314%40thread.tacv2/07.%20Year%2013%20Notices?groupId=7b805910-958d-417f-90ad-149b872e9aa1&tenantId=d2b3a7dc-d57e-417f-90ad-149b872e9aa1" },
+];
+
+const dutyRotaLinks = [
+    { day: "Monday", url: "https://gemsedu-my.sharepoint.com/:b:/p/jazeela_y_wsd/EUTjKosmOFBJmnRfJAdMD6sB7WUns-KV5h6FgYmgu3b30Q?email=rahul.r2_wsd%40gemsedu.com&e=ZfpfZo" },
+    { day: "Tuesday", url: "https://gemsedu-my.sharepoint.com/:b:/p/jazeela_y_wsd/EXtQNAh1SoZPuJexRuW2QKYBOYxGxCfpsFP5OFCd-2kFJg?email=rahul.r2_wsd%40gemsedu.com&e=7hTaNf" },
+    { day: "Wednesday", url: "https://gemsedu-my.sharepoint.com/:b:/p/jazeela_y_wsd/EUuQ-Ov21_dBs7sidZNq2moB5kEufqUpS07cIa0ZjQcEgA?email=rahul.r2_wsd%40gemsedu.com&e=WA37i7" },
+    { day: "Thursday", url: "https://gemsedu-my.sharepoint.com/:b:/p/jazeela_y_wsd/EcVhUjmVN9NGrDjelOV5q5sB1O-LxY7Alp3qzCQ28DfISQ?email=rahul.r2_wsd%40gemsedu.com&e=c4pMbk" },
+    { day: "Friday", url: "https://gemsedu-my.sharepoint.com/:b:/p/jazeela_y_wsd/EbgK3D9lFSFEq9aZMIXUJ-4BnvVZxUQolXAbIophC88Zaw?email=rahul.r2_wsd%40gemsedu.com&e=Xgw73C" }
+];
+
+
+function populateUploadMenu(){
+    const menu = document.getElementById('uploadMenu');
+    if (menu) {
+        menu.innerHTML = teamLinks.map(link => 
+            `<a href="${link.url}" target="_blank">${link.text}</a>`
+        ).join('');
+    }
+}
+
+function populateDutyRotaMenu(){
+    const menu = document.getElementById('dutyRotaMenu');
+    if (menu) {
+        menu.innerHTML = dutyRotaLinks.map(link => 
+            `<a href="${link.url}" target="_blank">Duty Rota - ${link.day}</a>`
+        ).join('');
+    }
+}
+populateUploadMenu(); // Run once on load
+populateDutyRotaMenu(); 
+// --- END: Link/Menu Population ---
+
+
+// --- START: Sidebar and Day View ---
+function buildWeekdays(){
+  weekdayArea.innerHTML='';
+  const baseOffset = currentOffset; 
+  const todayIdx = (new Date()).getDay();
+  weekdays.forEach(day=>{
+    const d = getDateOfWeek(day, new Date(), baseOffset);
+    const dateText = formatDateWithSuffix(d);
+    
+    // NEW: Use the unique date key for the ID and passing to showDay
+    const dateKey = formatDateKey(d); 
+    
+    const btn = document.createElement('button');
+    btn.className='date-button';
+    btn.id=`btn_${dateKey}`; // Use unique date key as ID
+    btn.dataset.date = dateText;
+    btn.dataset.day = day;
+    btn.dataset.offset = baseOffset;
+    btn.innerHTML=`${day} (${dateText})`;
+    // FIX: Pass the day name and formatted date to showDay
+    btn.addEventListener('click',()=>showDay(dateKey, day, dateText)); 
+    weekdayArea.appendChild(btn);
+    
+    // Add "Today" badge
+    const isCurrentWeek = baseOffset === 0;
+    const isToday = isCurrentWeek && todayIdx >= 1 && todayIdx <= 5 && weekdays[todayIdx-1] === day;
+    if(isToday){
+      const badge=document.createElement('span');
+      badge.className='today-badge';
+      badge.innerText='Today';
+      btn.appendChild(badge);
+    }
+  });
+}
+
+const getFormNoticeDropdown = () => {
+    const formNoticeLinks = teamLinks.map(link => 
+        `<a target="_blank" href="${link.url}">${link.text}</a>`
+    ).join('');
+    return `
+        <div class="dropdown table-dropdown">
+            <span>Form notice ▼</span>
+            <div class="dropdown-content">
+                ${formNoticeLinks}
+            </div>
+        </div>
+    `;
+};
+
+const getStudentsOutLink = () => {
+    return `<a href="https://gemsedu.sharepoint.com/:f:/r/sites/SecondaryTimetable/Shared Documents/Student Out of Lesson?csf=1&web=1&e=5YKlSS&xsdata=MDV8MDJ8amF6ZWVsYS55X3dzZEBnZW1zZWR1LmNvbXxlNmI1MTJlNmFkM2I0MTk3ZmNkMjA4ZGUwZWY3NDMzZHxkMmIzYTdkY2Q1N2U0MTdmOTBhZDE0OWI4NzJlOWFhMXwxfDB8NjM4OTY0NjUyMzI5OTU5MTU1fFVua25vd258VFdGcGJGWnNiM2Q4ZXlKRmJYQjBlVTFoY0draU9uUnlkV1VzSWxZaU9pSXdMakF1TURBd01DSXNJbEFpT2lKWGFXNHpNaUlzSWtGT0lqb2lUV0ZwYkNJc0lsZFVJam95ZlE9PXwwfHx8&sdata=TlprdTFpaTNVeEVWZVlLaVBrODBkam9wRjJ5Tnd6N0RnS0k4bHNpdlp6RT0%3d">Click Here to Access Students List</a>`;
+};
+
+
+/**
+ * Replaced with the user's requested template structure (13 rows).
+ */
+function defaultTemplate(){
+  // The system's existing links are retained for the Form Notice and Students Out rows
+  const formNoticeDropdown = getFormNoticeDropdown();
+  const studentsOutLink = getStudentsOutLink();
+  
+  // Styles for row background color
+  const whiteRow = ''; 
+  const lightBlueRow = 'background-color: var(--row-bg-light);'; 
+
+  return `<table id="info-table">
+    <tr style="background:var(--dark);color:#fff;">
+      <th colspan="2">Topic</th>
+      <th colspan="3">Information</th> 
+    </tr>
+    <tr style="${lightBlueRow}">
+      <td colspan="2">Today's Date - Day<br><span style="color:#e9ecef; font-size:12px;"></span></td>
+      <td colspan="3" id="date-display-cell"></td> 
+    </tr>
+    <tr style="${whiteRow}">
+      <td colspan="2">Form time notices</td>
+      <td colspan="3">
+        <br>
+        Resource - <a href="https://gemsedu.sharepoint.com/:f:/s/SecondaryTimetable/IgA6DnVVynwfTaow1ZOU-Q8pAYZpDI-xLsj1qMNgufI3IJs?email=rahul.r2_wsd%40gemsedu.com&e=i8nDk1" target="_blank">Form Time Resources</a>
+      </td>
+    </tr>
+    <tr style="${lightBlueRow}">
+      <td colspan="2">Important Update for the Day</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${whiteRow}">
+      <td colspan="2">Assemblies</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${lightBlueRow}">
+      <td colspan="2">Other Resources</td>
+      <td colspan="3">
+        <a href="https://gemsedu.sharepoint.com/:f:/s/SecondaryTimetable/IgBrVTGOY2Y0TKFOAulwHX9pAZs5_SU8S2XShPqpETl37Dk?email=shahina.a_wsd%40gemsedu.com&e=PW8aLe" target="_blank">Click Here to Access Extended Learning Resources</a> <br>
+             </td>
+    </tr>
+    <tr style="${whiteRow}">
+      <td colspan="2">Events</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${lightBlueRow}">
+      <td colspan="2">Students out of lessons</td>
+      <td colspan="3">
+        Student Out of Lesson – <a href="https://gemsedu.sharepoint.com/:f:/s/SecondaryTimetable/IgBIj-YRGgJ8TaiLCgsVccbeAXuUr9k4htjV6KMvHnjTrhw?email=rahul.r2_wsd%40gemsedu.com&e=nfFPqi" target="_blank">Click here to access students out of lesson</a><br>
+             </td> 
+    </tr>
+    <tr style="${whiteRow}">
+      <td colspan="2">Exam Notification</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${lightBlueRow}"> 
+      <td colspan="2">Additional Support</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${whiteRow}">
+      <td colspan="2">Break Notice</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${lightBlueRow}">
+      <td colspan="2">Rerooming Update</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${whiteRow}">
+      <td colspan="2">Cover Update</td>
+      <td colspan="3"></td>
+    </tr>
+    <tr style="${lightBlueRow}">
+      <td colspan="2">Stay Back Activity</td>
+      <td colspan="3"></td>
+    </tr>
+    </table>`;
+}
+
+
+// FIX: showDay now accepts and uses dayName and dateFormatted for auto-populating the date cell
+function showDay(dateKey, dayName = null, dateFormatted = null){
+  // 1. Reset all controls
+  document.querySelectorAll('.center-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.date-button').forEach(b=>b.classList.remove('active'));
+  
+  const btn = document.querySelector(`#btn_${dateKey}`);
+  if(btn) btn.classList.add('active'); 
+  
+  // 2. Set current state to the unique date key
+  currentDay = dateKey;
+
+  // 3. Clear tableWrap 
+  tableWrap.innerHTML = '';
+  
+  // 4. Insert table content: If data exists for this unique date key, load it. Otherwise, load the default template.
+  const isDefaultLoad = !(dayContent[currentDay] && dayContent[currentDay].tableHTML);
+
+  if(!isDefaultLoad){
+    tableWrap.insertAdjacentHTML('beforeend', dayContent[currentDay].tableHTML);
+  } else {
+    tableWrap.insertAdjacentHTML('beforeend', defaultTemplate());
+  }
+  
+  const insertedTable = document.getElementById('info-table');
+  if (insertedTable) {
+    insertedTable.style.marginTop = '8px';
+    insertedTable.removeAttribute('contenteditable'); 
+    insertedTable.style.width = '100%'; 
+    insertedTable.style.height = 'auto';
+
+    // FIX: Auto-populate the date/day cell (Row 1, cell index 1, which has colspan=3)
+    if (dayName && dateFormatted && insertedTable.rows.length > 1) {
+        // Row 1 (index 1) is the "Today's Date - Day" row.
+        const dateRow = insertedTable.rows[1]; 
+        if (dateRow && dateRow.cells.length > 1) {
+            // Cell 1 (index 1) is the Information cell (colspan=3).
+            const dateCell = dateRow.cells[1]; 
+            
+            // Only update the cell content if not in editing mode
+            if (!editing) {
+                // The template is designed to have the date/day here as the primary content.
+                dateCell.innerHTML = `<strong>${dayName}</strong> - ${dateFormatted}`;
+            }
+        }
+    }
+  }
+  
+  // 5. Attach cell handlers for editing
+  attachCellHandlers();
+  
+  // 6. Display table view and hide Reroom/Cover
+  tableWrap.style.display = 'block';
+  reroomPaste.style.display='none';
+  coverPaste.style.display='none';
+}
+// --- END: Sidebar and Day View ---
+
+
+// --- START: Editing and Tool Functions (simplified) ---
+/**
+ * Helper function to remove complex resize-related inline styles 
+ * before saving HTML to prevent structural issues/corruption.
+ */
+function normalizeHTMLForSave(container) {
+    if (!container) return;
+    // Elements that get the complex resize styles
+    const resizableElements = container.querySelectorAll('#info-table, :is(img, table)'); 
+    
+    resizableElements.forEach(el => {
+        // Remove resize-related styles to prevent saving overly complex inline CSS
+        el.style.removeProperty('resize');
+        el.style.removeProperty('overflow');
+        el.style.removeProperty('padding-bottom');
+        el.style.removeProperty('padding-right');
+        el.style.removeProperty('max-width');
+        el.style.removeProperty('min-width');
+        el.style.removeProperty('min-height');
+        el.style.removeProperty('border');
+        el.style.removeProperty('margin');
+        el.style.removeProperty('box-sizing');
+        if(el.id === 'info-table') {
+             el.style.removeProperty('width'); 
+             el.style.removeProperty('height'); 
+        }
+    });
+    
+    // Specifically clean up table cells in paste areas
+    container.querySelectorAll('.paste-area table td, .paste-area table th').forEach(cell => {
+         cell.style.removeProperty('resize');
+         cell.style.removeProperty('border');
+         cell.style.removeProperty('padding');
+    });
+}
+
+
+function applyResizeStylesAfterPaste(container) {
+    if (!container) return;
+    
+    // Only apply resize styles if editing is enabled
+    if (!editing) return; 
+
+    const pastedImages = container.querySelectorAll('img');
+    const pastedTables = container.querySelectorAll('table'); 
+    
+    const resizeStyles = 'display: inline-block !important; resize: both !important; overflow: auto !important; padding-bottom: 8px !important; padding-right: 8px !important; max-width: none !important; min-width: 50px; min-height: 50px; border: 3px solid var(--accent) !important; margin: 5px; box-sizing: content-box !important;';
+
+    pastedImages.forEach(img => {
+        img.style.cssText += resizeStyles;
+        if(img.style.width) img.style.removeProperty('width');
+        if(img.style.height) img.style.removeProperty('height');
+    });
+    
+    pastedTables.forEach(table => {
+        table.style.cssText += resizeStyles;
+        table.querySelectorAll('td, th').forEach(cell => {
+             cell.style.resize = 'none';
+             cell.style.border = '1px solid #ddd';
+             cell.style.padding = '0'; // FIX: Set padding to 0 for pasted table cells
+        });
+    });
+}
+
+// RESTORED: This function allows tables/images to paste and then applies the resizing
+function handlePasteEvent(e){
+    // Allow the browser's default paste operation (which includes HTML/tables/images) to run first.
+    // The previous code had a deliberate plain-text blocker here which is now removed.
+    // We run the resize logic *after* the paste has finished processing in the DOM.
+    setTimeout(() => {
+        applyResizeStylesAfterPaste(e.target);
+    }, 1000); 
+}
+
+// RESTORED: Attach the HTML/Table/Image friendly paste handler
+reroomPaste.addEventListener('paste', handlePasteEvent);
+coverPaste.addEventListener('paste', handlePasteEvent);
+
+
+function attachCellHandlers(){
+  const table=document.getElementById('info-table');
+  if(!table) return;
+  
+  // Clone and replace to detach old listeners
+  const cloneTable = table.cloneNode(true);
+  table.parentNode.replaceChild(cloneTable, table);
+  const newTable = cloneTable;
+
+  for(let r=0;r<newTable.rows.length;r++){
+    for(let c=0;c<newTable.rows[r].cells.length;c++){
+      const cell=newTable.rows[r].cells[c];
+      
+      const finalTarget = cell.cloneNode(true);
+      cell.parentNode.replaceChild(finalTarget, cell);
+      
+      const isHeaderRow = (r === 0);
+      // NOTE: The "Topic" cells (Col 0) are labels, but the date cell (Row 1, Col 1) needs special handling
+      const isTopicCell = (c === 0); 
+      // Only protect the Form Notice dropdown cell from editing
+      const isProtectedLinkCell = (r === 2 && c === 1); 
+      
+      // The topic column (index 0) is not content editable
+      const isNonEditable = isHeaderRow || isTopicCell; 
+      
+      if(!isNonEditable) { 
+         finalTarget.style.cursor='text';
+         finalTarget.addEventListener('click',()=> {
+            if(editing){ 
+                newTable.querySelectorAll('td, th').forEach(el=>el.style.outline='none');
+                activeCell = finalTarget;
+                finalTarget.style.outline='3px solid var(--blue)'; 
+            }
+        });
+      } else {
+         finalTarget.style.cursor='default';
+      }
+      
+      if(editing && !isNonEditable) {
+          finalTarget.contentEditable = "true";
+          // RESTORED: Use the original handlePasteEvent for rich content in cells too
+          finalTarget.addEventListener('paste', handlePasteEvent); 
+          applyResizeStylesAfterPaste(finalTarget);
+      } else {
+          finalTarget.contentEditable = "false";
+          // Ensure the rich-paste listener is removed when not editing
+          finalTarget.removeEventListener('paste', handlePasteEvent); 
+      }
+    }
+  }
+}
+// --- END: Editing and Tool Functions ---
+
+
+// --- START: Control Button Handlers ---
+document.getElementById('editBtn').addEventListener('click',()=>{
+  const p=prompt('Enter password to edit:');
+  if(p===PASSWORD){
+    editing=true;
+    const table=document.getElementById('info-table');
+    if(table) {
+        // Set table to contenteditable for resizing, but cells are controlled by attachCellHandlers
+        table.setAttribute('contenteditable', 'true'); 
+    }
+    document.getElementById('reroomPaste').contentEditable="true";
+    document.getElementById('coverPaste').contentEditable="true";
+    document.getElementById('saveBtn').style.display='inline-block';
+    document.getElementById('addRowBtn').style.display='inline-block';
+    document.getElementById('addColBtn').style.display='inline-block';
+    document.getElementById('deleteRowBtn').style.display='inline-block';
+    document.getElementById('deleteCellBtn').style.display='inline-block'; 
+    document.getElementById('deleteColBtn').style.display='inline-block';
+    document.getElementById('colorBtn').style.display='inline-block';
+    document.getElementById('resetBtn').style.display='inline-block';
+    attachCellHandlers();
+    alert('Editing enabled. To resize the main table or any pasted image/table, click on it once (purple border appears), and drag the handle on the bottom-right corner.');
+  } else alert('Incorrect password.');
+});
+
+document.getElementById('saveBtn').addEventListener('click',()=>{
+  editing=false;
+  const table=document.getElementById('info-table');
+  if(table) {
+    // Before disabling editing and saving, ensure normalization is run on the table
+    normalizeHTMLForSave(table); 
+    
+    table.removeAttribute('contenteditable');
+    table.style.width = '100%'; 
+    table.style.height = 'auto';
+    table.querySelectorAll('td, th').forEach(el=>el.style.outline='none');
+    activeCell = null; 
+  }
+  // Also normalize paste areas before disabling editing
+  normalizeHTMLForSave(reroomPaste);
+  normalizeHTMLForSave(coverPaste);
+  
+  document.getElementById('reroomPaste').contentEditable="false";
+  document.getElementById('coverPaste').contentEditable="false";
+  document.getElementById('saveBtn').style.display='none';
+  document.getElementById('addRowBtn').style.display='none';
+  document.getElementById('addColBtn').style.display='none';
+  document.getElementById('deleteRowBtn').style.display='none';
+  document.getElementById('deleteCellBtn').style.display='none'; 
+  document.getElementById('deleteColBtn').style.display='none';
+  document.getElementById('colorBtn').style.display='none';
+  document.getElementById('resetBtn').style.display='none';
+
+  // currentDay is now the unique date key
+  if(currentDay){
+    if(!dayContent[currentDay]) dayContent[currentDay]={};
+    
+    // Save the content of the currently visible area
+    if (tableWrap.style.display === 'block') {
+        const table = document.getElementById('info-table');
+        // The placeholder text is removed here to prevent it from being saved.
+        const cleanedTableHTML = table.outerHTML.replace('<span style="color:#888; display: block; margin-top: 5px;">*Start typing here...*</span>', '').trim();
+        dayContent[currentDay].tableHTML = table ? cleanedTableHTML : '';
+    } else if (reroomPaste.style.display === 'block') {
+        // Before saving, normalize to remove transient resize styles
+        normalizeHTMLForSave(reroomPaste); 
+        dayContent[currentDay].reroom = reroomPaste.innerHTML;
+    } else if (coverPaste.style.display === 'block') {
+        // Before saving, normalize to remove transient resize styles
+        normalizeHTMLForSave(coverPaste);
+        dayContent[currentDay].cover = coverPaste.innerHTML;
+    }
+    saveData();
+  }
+
+  attachCellHandlers(); 
+});
+
+document.getElementById('addRowBtn').addEventListener('click',()=>{
+  if(!editing) return alert('Enable editing first');
+  
+  const table=document.getElementById('info-table');
+  if(!table) return;
+
+  let insertIndex = -1; 
+  if (activeCell) {
+    insertIndex = activeCell.parentElement.rowIndex + 1; 
+  }
+  
+  const newRow = table.insertRow(insertIndex);
+  
+  let prevRow = (insertIndex > 0) ? table.rows[insertIndex - 1] : table.rows[table.rows.length - 2]; 
+
+  let newRowColor = 'var(--row-bg-light)';
+  if (prevRow) {
+      const prevBg = prevRow.style.backgroundColor;
+      if (prevBg && (prevBg.includes('var(--row-bg-light)') || prevBg.includes('var(--dark)'))) {
+          newRowColor = ''; 
+      } else if (prevBg === '') { 
+          newRowColor = 'var(--row-bg-light)';
+      }
+  }
+
+  newRow.style.backgroundColor = newRowColor; 
+  
+  const cell1=newRow.insertCell(-1);
+  cell1.innerHTML='New Topic:';
+  cell1.colSpan = 2;
+
+  const cell2=newRow.insertCell(-1);
+  cell2.innerHTML='New Information';
+  cell2.colSpan = 3;
+  
+  if (activeCell) activeCell.style.outline='none';
+  activeCell = null;
+  attachCellHandlers();
+});
+
+
+document.getElementById('deleteRowBtn').addEventListener('click',()=>{
+  if(!editing) return alert('Enable editing first');
+  
+  if (!activeCell) return alert('Please click on a cell in the row you wish to delete first.');
+
+  const table = document.getElementById('info-table');
+  if (!table) return;
+
+  let rowIndex = activeCell.parentElement.rowIndex;
+  
+  // Non-deletable rows: 0 (Header)
+  if (table.rows.length <= 1) return alert('Cannot delete the last row.');
+  if (rowIndex === 0) return alert('Cannot delete the main header row.');
+
+  table.deleteRow(rowIndex);
+  activeCell = null; 
+  table.querySelectorAll('td, th').forEach(el=>el.style.outline='none');
+});
+
+document.getElementById('deleteCellBtn').addEventListener('click',()=>{
+  if(!editing) return alert('Enable editing first.');
+  if (!activeCell) return alert('Please click on a cell to select it first.');
+  
+  const row = activeCell.parentElement;
+  const cellIndex = activeCell.cellIndex;
+  
+  const confirmed = confirm(`WARNING: Deleting cell will break the main table's structure. Are you sure?`);
+  
+  if (confirmed) {
+    row.deleteCell(cellIndex);
+    activeCell = null;
+    document.getElementById('info-table').querySelectorAll('td, th').forEach(el=>el.style.outline='none');
+    attachCellHandlers();
+    alert('Cell deleted. Check your table structure immediately.');
+  }
+});
+
+
+document.getElementById('colorBtn').addEventListener('click',()=>document.getElementById('colorPicker').click());
+document.getElementById('colorPicker').addEventListener('input',(e)=>{
+  if(activeCell) activeCell.style.backgroundColor=e.target.value;
+});
+
+document.getElementById('resetBtn').addEventListener('click',()=>{ 
+    if(currentDay) { // currentDay is the unique date key
+      if(confirm('Are you sure you want to reset all saved data for this day?')) {
+        if(dayContent[currentDay]) {
+          delete dayContent[currentDay].tableHTML;
+          delete dayContent[currentDay].reroom;
+          delete dayContent[currentDay].cover;
+          saveData(); 
+        }
+        // To ensure the date populates, we need to pass the current date/day info
+        const d = new Date(currentDay);
+        const dayName = weekdays[d.getDay() - 1]; // d.getDay() is 1 (Mon) to 5 (Fri)
+        const dateFormatted = formatDateWithSuffix(d);
+
+        showDay(currentDay, dayName, dateFormatted); // Reload the current day, which will now show the default template
+      }
+    }
+});
+
+document.getElementById('addColBtn').addEventListener('click',()=>{alert('Adding columns to the main table is not recommended as it will break the 2-column/3-column layout. Use "Add Row" for new entries.');});
+document.getElementById('deleteColBtn').addEventListener('click',()=>{alert('Deleting columns from the main table is not supported as it will break the 2-column/3-column layout.');});
+
+
+// --- END: Control Button Handlers ---
+
+
+// --- START: Reroom/Cover Toggle (Fixed) ---
+function toggleContentArea(btn, pasteArea, otherBtn, otherPasteArea){
+    const isActive = btn.classList.contains('active');
+    
+    // 0. SAVE CURRENT VIEW'S CONTENT TO dayContent BEFORE SWITCHING
+    if (currentDay) { // currentDay is the unique date key
+        if(!dayContent[currentDay]) dayContent[currentDay]={};
+        
+        if (tableWrap.style.display === 'block') {
+            const table = document.getElementById('info-table');
+            if (table) {
+                // Remove placeholder before saving to object
+                const cleanedTableHTML = table.outerHTML.replace('<span style="color:#888; display: block; margin-top: 5px;">*Start typing here...*</span>', '').trim();
+                dayContent[currentDay].tableHTML = cleanedTableHTML; 
+            }
+        } else if (reroomPaste.style.display === 'block') {
+            // Before saving, normalize to remove transient resize styles
+            normalizeHTMLForSave(reroomPaste); 
+            dayContent[currentDay].reroom = reroomPaste.innerHTML;
+        } else if (coverPaste.style.display === 'block') {
+            // Before saving, normalize to remove transient resize styles
+            normalizeHTMLForSave(coverPaste);
+            dayContent[currentDay].cover = coverPaste.innerHTML;
+        }
+    }
+    
+    // 1. Reset all controls
+    document.querySelectorAll('.center-btn').forEach(b=>b.classList.remove('active'));
+    otherBtn.classList.remove('active');
+    
+    if (isActive) {
+        // When switching back to table view, ensure we pass the dayName/dateFormatted to showDay
+        const btnElement = document.querySelector(`#btn_${currentDay}`);
+        let dayName = null;
+        let dateFormatted = null;
+        if (btnElement) {
+             dayName = btnElement.dataset.day;
+             dateFormatted = btnElement.dataset.date;
+        }
+        showDay(currentDay, dayName, dateFormatted);
+    } else {
+        // Switch to Reroom/Cover view
+        btn.classList.add('active');
+        
+        const contentKey = pasteArea.id.replace('Paste','');
+        if(currentDay && dayContent[currentDay] && dayContent[currentDay][contentKey] ){
+            pasteArea.innerHTML = dayContent[currentDay][contentKey];
+            if(editing) applyResizeStylesAfterPaste(pasteArea); // Re-apply resize styles on load if editing
+        } else {
+             pasteArea.innerHTML = '';
+        }
+
+        tableWrap.style.display = 'none';
+        otherPasteArea.style.display = 'none';
+        pasteArea.style.display = 'block';
+    }
+}
+
+reroomBtn.addEventListener('click',()=>toggleContentArea(reroomBtn, reroomPaste, coverBtn, coverPaste));
+coverBtn.addEventListener('click',()=>toggleContentArea(coverBtn, coverPaste, reroomBtn, reroomPaste));
+// --- END: Reroom/Cover Toggle ---
+
+
+// --- START: Next Week Toggle (Fixed) ---
+function updateNextWeekButton() {
+    const todayDay = new Date().getDay();
+    const initialOffset = (todayDay === 6 || todayDay === 0) ? 1 : 0; 
+    const showNextWeek = currentOffset !== initialOffset;
+
+    if (!showNextWeek) {
+        nextWeekBtn.style.background = 'var(--blue)';
+        nextWeekBtn.textContent = 'Next Week'; 
+        nextWeekBtn.title = 'Show next week\'s dates.';
+    } else {
+        nextWeekBtn.textContent = 'Current Week View'; 
+        nextWeekBtn.style.background = 'var(--dark)'; 
+        nextWeekBtn.title = 'Go back to the starting week in this view.';
+    }
+}
+
+nextWeekBtn.addEventListener('click',()=>{
+  
+  const todayDay = new Date().getDay();
+  const initialOffset = (todayDay === 6 || todayDay === 0) ? 1 : 0; 
+
+  // Toggle between initial offset (current week) and initial offset + 1 (next week)
+  if (currentOffset === initialOffset) {
+      currentOffset = initialOffset + 1; 
+  } else {
+      currentOffset = initialOffset; 
+  }
+  
+  updateNextWeekButton(); 
+  buildWeekdays();
+  
+  // NEW: Calculate the date key for Monday of the newly selected week and show it
+  const newMondayDate = getDateOfWeek('Monday', new Date(), currentOffset);
+  const newMondayKey = formatDateKey(newMondayDate);
+  const newMondayDayName = 'Monday';
+  const newMondayDateFormatted = formatDateWithSuffix(newMondayDate);
+  
+  showDay(newMondayKey, newMondayDayName, newMondayDateFormatted); 
+});
+// --- END: Next Week Toggle ---
+
+// Initial setup
+const initialMondayDate = getDateOfWeek('Monday', new Date(), currentOffset);
+const initialMondayKey = formatDateKey(initialMondayDate);
+buildWeekdays();
+// loadData() now handles the initial showDay() call correctly.
+loadData(); 
+updateNextWeekButton(); 
+</script>
+</body>
+</html>
